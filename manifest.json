@@ -1,6 +1,6 @@
 {
-  "name": "mm to inches",
-  "short_name": "mm/in",
+  "name": "UC-1 Unit Converter",
+  "short_name": "UC-1",
   "id": "./",
   "start_url": "./",
   "scope": "./",

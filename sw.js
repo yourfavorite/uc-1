@@ -1,5 +1,5 @@
 // Serve from cache instantly, refresh the cache in the background.
-const CACHE = 'mm-in-1';
+const CACHE = 'uc-1-1';
 const FILES = ['./', 'index.html', 'geist.woff2', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e =>
@@ -7,7 +7,7 @@ self.addEventListener('install', e =>
 
 self.addEventListener('activate', e =>
   e.waitUntil(caches.keys()
-    .then(ks => Promise.all(ks.filter(k => k.startsWith('mm-in-') && k !== CACHE).map(k => caches.delete(k))))
+    .then(ks => Promise.all(ks.filter(k => /^(mm-in|uc-1)-/.test(k) && k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim())));
 
 self.addEventListener('fetch', e => {
