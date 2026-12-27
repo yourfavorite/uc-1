@@ -1,4 +1,4 @@
-# UC-1
+# Unit Converter 1
 
 A small unit converter for phones. Two big numbers fill the screen: tap either one to type, and the other updates as you go.
 
