@@ -28,14 +28,15 @@ button{font:inherit;color:inherit;background:none;border:0;margin:0;padding:0;to
 button:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
 
 main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
-#mode{position:absolute;z-index:1;top:8px;right:12px;height:44px;margin:0;padding:0 30px 0 12px;border:0;border-radius:6px;
-  appearance:none;-webkit-appearance:none;background:none;color:var(--ink);font:inherit;font-size:17px;text-align-last:right;cursor:pointer;touch-action:manipulation}
-#mode:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+/* A 32px pill inside a 44px tap area; the transparent border makes up the difference */
+#mode{position:absolute;z-index:1;top:8px;right:18px;height:44px;margin:0;padding:0 32px 0 14px;border:6px solid transparent;border-radius:22px;
+  appearance:none;-webkit-appearance:none;background:var(--key) padding-box;color:var(--ink);font:inherit;font-size:16px;text-align-last:right;cursor:pointer;touch-action:manipulation}
+#mode:focus-visible{outline:2px solid var(--ink);outline-offset:-6px}
 #scale{position:absolute;z-index:1;top:8px;left:12px;width:84px;height:44px;border-radius:6px}
 #scale[hidden]{display:none}
 .off{color:var(--dim);font-weight:400}
 #mode option{background:var(--key);color:var(--ink)}
-.chev{position:absolute;z-index:1;top:24px;right:22px;width:12px;height:12px;pointer-events:none;fill:none;stroke:currentColor;stroke-width:1.75}
+.chev{position:absolute;z-index:1;top:24px;right:36px;width:12px;height:12px;pointer-events:none;fill:none;stroke:currentColor;stroke-width:1.75}
 .half{flex:1;min-height:0;display:flex;flex-direction:column;padding:20px 24px;text-align:left}
 .top{display:flex;justify-content:space-between;align-items:center;font-size:17px;height:20px;flex:none}
 .top b{font-weight:500;display:flex;align-items:center;gap:8px}
@@ -89,7 +90,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 </head>
 <body>
 <main>
-  <select id="mode" aria-label="Units"><option value="len">mm / in</option><option value="wt">g / lb oz</option></select>
+  <select id="mode" aria-label="Units"><option value="len">mm / in</option><option value="wt">g / lb.oz</option></select>
   <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
   <button id="scale" hidden></button>
   <button class="half" id="met"><span class="top"><b></b></span><span class="box"><span class="num"></span></span></button>
@@ -103,7 +104,7 @@ const $ = id => document.getElementById(id);
 const DENS = [2, 4, 8, 16, 32, 64], COLS = {2: 2, 4: 2, 8: 4, 16: 4, 32: 8, 64: 8};
 const MODES = {
   len: {met: 'mm', imp: 'in', metName: 'millimetres', ratio: 25.4},          // mm per inch
-  wt: {met: 'g', imp: 'lb/oz', metName: 'grams', ratio: 28.349523125},       // grams per ounce
+  wt: {met: 'g', imp: 'lb.oz', metName: 'grams', ratio: 28.349523125},       // grams per ounce
 };
 
 // What the user typed, kept separately for each mode. `src` says which side is
