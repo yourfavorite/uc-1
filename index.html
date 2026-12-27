@@ -31,6 +31,9 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 #mode{position:absolute;z-index:1;top:8px;right:12px;height:44px;margin:0;padding:0 30px 0 12px;border:0;border-radius:6px;
   appearance:none;-webkit-appearance:none;background:none;color:var(--ink);font:inherit;font-size:17px;text-align-last:right;cursor:pointer;touch-action:manipulation}
 #mode:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+#scale{position:absolute;z-index:1;top:8px;left:12px;width:84px;height:44px;border-radius:6px}
+#scale[hidden]{display:none}
+.off{color:var(--dim);font-weight:400}
 #mode option{background:var(--key);color:var(--ink)}
 .chev{position:absolute;z-index:1;top:24px;right:22px;width:12px;height:12px;pointer-events:none;fill:none;stroke:currentColor;stroke-width:1.75}
 .half{flex:1;min-height:0;display:flex;flex-direction:column;padding:20px 24px;text-align:left}
@@ -78,7 +81,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
   .in{min-height:0;padding-top:12px;width:calc(50vw - env(safe-area-inset-right,0px))}
   .half{padding:12px 24px}
   #rule{height:44px}
-  #mode{top:0}
+  #mode,#scale{top:0}
   .chev{top:16px}
 }
 @media(prefers-reduced-motion:reduce){#pad{transition:none!important}}
@@ -88,6 +91,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 <main>
   <select id="mode" aria-label="Units"><option value="len">mm / in</option><option value="wt">g / lb oz</option></select>
   <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
+  <button id="scale" hidden></button>
   <button class="half" id="met"><span class="top"><b></b></span><span class="box"><span class="num"></span></span></button>
   <svg id="rule" aria-hidden="true"><path id="ticks" stroke="currentColor" stroke-width="1"/><path id="needle" stroke="var(--hot)" stroke-width="2"/></svg>
   <button class="half" id="imp"><span class="top"><b></b><span class="alt"></span></span><span class="box"><span class="num"></span></span></button>
@@ -105,11 +109,11 @@ const MODES = {
 // What the user typed, kept separately for each mode. `src` says which side is
 // the truth ('met' or 'imp'); the other is derived. `m` is the metric string.
 // Length: inches are a typed string `i` plus an optional fraction n/d.
-// Weight: typed strings `lb` and `oz`.
+// Weight: typed strings `lb` and `oz`; `kg` means `m` is in kilograms, not grams.
 let mode = 'len';
 const saved = {
   len: {src: 'imp', m: '', i: '3', n: 5, d: 8, res: 16},
-  wt: {src: 'met', m: '500', lb: '', oz: ''},
+  wt: {src: 'met', m: '500', kg: false, lb: '', oz: ''},
 };
 try {
   if (localStorage.uc1) {
@@ -131,10 +135,12 @@ let pick = 0;       // length only: denominator waiting for a numerator
 const gcd = (a, b) => b ? gcd(b, a % b) : a;
 const trim = (x, p) => String(+(x + 1e-9).toFixed(p));
 // Total on the imperial side, in inches or ounces
-const imperial = () => s.src === 'met' ? +s.m / MODES[mode].ratio
+const imperial = () => s.src === 'met' ? metric() / MODES[mode].ratio
   : mode === 'wt' ? +s.lb * 16 + +s.oz : +s.i + s.n / s.d;
-const metric = () => s.src === 'met' ? +s.m : imperial() * MODES[mode].ratio;
-const metText = () => s.src === 'met' ? s.m || '0' : trim(metric(), metric() >= 1e5 ? 0 : 2);
+// Always mm or grams, even when showing kilograms
+const metric = () => s.src === 'met' ? s.m * (s.kg ? 1000 : 1) : imperial() * MODES[mode].ratio;
+const metText = () => s.src === 'met' ? s.m || '0'
+  : s.kg ? trim(metric() / 1000, 3) : trim(metric(), metric() >= 1e5 ? 0 : 2);
 
 function nearest(x, d) {
   const k = Math.round(x * d), n = k % d, g = gcd(n, d);
@@ -158,7 +164,7 @@ function digit(k) {
   const met = unit === 'met', wt = mode === 'wt', side = met ? 'm' : wt ? field : 'i';
   let t = fresh ? '' : s[side];
   t = (t + k).replace(/^\./, '0.').replace(/^0+(?=\d)/, '');
-  if (!(met ? /^\d{1,5}(\.\d{0,2})?$/ : /^\d{1,4}(\.\d{0,4})?$/).test(t)) return;
+  if (!(met ? s.kg ? /^\d{1,3}(\.\d{0,3})?$/ : /^\d{1,5}(\.\d{0,2})?$/ : /^\d{1,4}(\.\d{0,4})?$/).test(t)) return;
   if (wt && !met) {
     if (s.src === 'met') Object.assign(s, weight());
     if (field === 'lb' && fresh) s.oz = '';   // new pounds start a new weight
@@ -193,6 +199,13 @@ function numerator(n) {
 }
 function edit(u) { unit = unit === u ? null : u; field = 'lb'; fresh = true; pick = 0; }
 function choose(f) { unit = 'imp'; field = f; fresh = true; }
+// Swap grams and kilograms, keeping the weight. Five decimals of a kilogram is
+// the 0.01 g that can be typed, so nothing is lost going back and forth.
+function rescale() {
+  const g = metric();
+  s.kg = !s.kg; fresh = true;
+  if (s.m && s.src === 'met') s.m = s.kg ? trim(g / 1000, 5) : trim(g, 2);
+}
 function setMode(m) { mode = m; s = saved[m]; field = 'lb'; fresh = true; pick = 0; }
 
 function press(k) {
@@ -238,11 +251,16 @@ function draw() {
   metNum.textContent = metText();
   const spoken = mode === 'wt' ? drawWeight() : drawLength();
   for (const u of ['met', 'imp']) {
-    $(u).querySelector('b').textContent = names[u];
     $(u).classList.toggle('on', unit === u);
     $(u).setAttribute('aria-expanded', unit === u);
   }
-  $('met').setAttribute('aria-label', `${metText()} ${names.metName}, edit`);
+  const wt = mode === 'wt', metName = s.kg ? 'kilograms' : names.metName;
+  $('imp').querySelector('b').textContent = names.imp;
+  $('met').querySelector('b').innerHTML = wt
+    ? `<span${s.kg ? ' class="off"' : ''}>g</span><span class="off">/</span><span${s.kg ? '' : ' class="off"'}>kg</span>` : names.met;
+  $('scale').hidden = !wt;
+  $('scale').setAttribute('aria-label', `Showing ${metName}, switch to ${s.kg ? 'grams' : 'kilograms'}`);
+  $('met').setAttribute('aria-label', `${metText()} ${metName}, edit`);
   $('imp').setAttribute('aria-label', `${spoken}, edit`);
   document.body.classList.toggle('open', !!unit);
   $('pad').inert = !unit;
@@ -333,6 +351,7 @@ function slide(to) {
 
 /* ---- input ---- */
 $('mode').onchange = e => { setMode(e.target.value); draw(); };
+$('scale').onclick = () => { rescale(); draw(); };
 $('met').onclick = () => { edit('met'); draw(); };
 $('imp').onclick = e => {
   // Tapping the pounds or ounces goes straight to it; tapping it again closes the pad
