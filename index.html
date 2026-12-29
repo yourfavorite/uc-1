@@ -434,7 +434,20 @@ document.fonts?.ready.then(fit);
 draw();
 
 // Offline support, only when running as its own site
-if (self === top && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (self === top && 'serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker;
+  sw.register('sw.js').catch(() => {});
+  // Move to a new version as soon as nothing is being typed or dragged; values are saved
+  let stale = false;
+  const update = () => { if (stale && (document.hidden || !unit && !moving && !grab)) { stale = false; location.reload(); } };
+  sw.addEventListener('message', e => { if (e.data === 'updated') { stale = true; update(); } });
+  addEventListener('pointerup', () => setTimeout(update, 2500));
+  // Phones keep home screen apps open for days, so check again whenever it comes back
+  document.addEventListener('visibilitychange', () => {
+    update();
+    if (!document.hidden && sw.controller) fetch('./').catch(() => {});
+  });
+}
 }
 </script>
 </body>
