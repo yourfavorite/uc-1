@@ -54,7 +54,8 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .part{display:inline-flex}
 .part+.part{margin-left:.24em}
 .part.sel .u{color:var(--hot)}
-#rule{flex:none;height:56px;width:100%;display:block}
+#rule{flex:none;height:56px;width:100%;display:block;touch-action:none;cursor:grab}
+#rule.held{cursor:grabbing}
 
 #pad{flex:none;height:0;overflow:hidden;transition:height .22s cubic-bezier(.2,.8,.2,1)}
 .open #pad{height:clamp(290px,50%,440px)}
@@ -94,7 +95,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
   <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>
   <button id="scale" hidden></button>
   <button class="half" id="met"><span class="top"><b></b></span><span class="box"><span class="num"></span></span></button>
-  <svg id="rule" aria-hidden="true"><path id="ticks" stroke="currentColor" stroke-width="1"/><path id="needle" stroke="var(--hot)" stroke-width="2"/></svg>
+  <svg id="rule" aria-hidden="true"><rect width="100%" height="100%" fill="transparent"/><path id="ticks" stroke="currentColor" stroke-width="1"/><path id="needle" stroke="var(--hot)" stroke-width="2"/></svg>
   <button class="half" id="imp"><span class="top"><b></b><span class="alt"></span></span><span class="box"><span class="num"></span></span></button>
 </main>
 <section id="pad" aria-label="Number pad" inert><div class="in"><div id="den" role="group"></div><div id="keys"></div></div></section>
@@ -267,6 +268,7 @@ function draw() {
   $('pad').inert = !unit;
   if (unit) drawPad();
   fit();
+  if (moving) return rule();   // the finger is in charge; the rest waits until it settles
   slide(metric());
   try { localStorage.uc1 = JSON.stringify({mode, ...saved}); } catch {}
 }
@@ -309,19 +311,22 @@ function drawPad() {
         : `<button data-k="${k}"${k === '0' ? ' class="wide"' : ''}>${k}</button>`).join('');
 }
 
-// Both numbers share the largest size that fits their halves.
+// Both numbers share the largest size that fits their halves. While the ruler
+// moves they only shrink, so they don't pulse as digits come and go.
 function fit() {
   let size = 400;
   for (const n of [metNum, impNum]) {
     const now = parseFloat(getComputedStyle(n).fontSize), box = n.parentNode;
-    size = Math.min(size, box.clientHeight * .92, now * box.clientWidth * .98 / n.offsetWidth);
+    size = Math.min(size, box.clientHeight * .92, now * box.clientWidth * .98 / n.offsetWidth, moving ? now : size);
   }
   for (const n of [metNum, impNum]) n.style.fontSize = Math.max(12, size) + 'px';
 }
 
-/* Ruler: mm or grams above, sixteenths of an inch or ounce below, needle at the current value */
+/* Ruler: mm or grams above, sixteenths of an inch or tenths of an ounce below,
+   needle at the current value. 6px per mm is close to life size on most iPhones. */
 const PX = 6;
 let at = metric(), raf = 0;
+let moving = false;   // being dragged, or coasting after a flick
 function rule() {
   const W = $('rule').clientWidth, H = $('rule').clientHeight, c = W / 2;
   let p = '';
@@ -332,7 +337,8 @@ function rule() {
     }
   };
   ticks(1, k => k % 10 ? k % 5 ? 7 : 12 : 19, 0, 1);
-  ticks(MODES[mode].ratio / 16, k => k % 16 ? k % 8 ? k % 4 ? k % 2 ? 6 : 9 : 12 : 15 : 21, H, -1);
+  if (mode === 'wt') ticks(MODES.wt.ratio / 10, k => k % 10 ? k % 5 ? 7 : 13 : 21, H, -1);
+  else ticks(MODES.len.ratio / 16, k => k % 16 ? k % 8 ? k % 4 ? k % 2 ? 6 : 9 : 12 : 15 : 21, H, -1);
   $('ticks').setAttribute('d', p);
   $('needle').setAttribute('d', `M${c} 0V${H}`);
 }
@@ -350,8 +356,62 @@ function slide(to) {
   raf = requestAnimationFrame(step);
 }
 
+/* Dragging the ruler. The numbers snap to its ticks: grab the top half for whole
+   mm or grams, the bottom half for 1/16 in or 0.1 oz. */
+let grab = null;
+function moveTo(v, side, max) {
+  at = Math.min(max, Math.max(0, v));
+  const was = metText() + s.src + imperial();
+  s.src = side;
+  if (side === 'met') { const n = Math.round(at); s.m = s.kg ? trim(n / 1000, 3) : String(n); }
+  else if (mode === 'wt') Object.assign(s, split(at / MODES.wt.ratio));
+  else { const f = nearest(at / MODES.len.ratio, 16); s.i = String(f.w); s.n = f.n; s.d = f.d; }
+  if (metText() + s.src + imperial() === was) rule(); else draw();
+}
+function settle() { cancelAnimationFrame(raf); moving = false; draw(); }
+function coast(speed, side, max) {          // speed in mm or grams per ms
+  const from = at, t0 = performance.now(), T = 325;
+  const step = now => {
+    const t = Math.max(0, now - t0);
+    moveTo(from + speed * T * (1 - Math.exp(-t / T)), side, max);
+    if (t > T * 5 || at === 0 && speed < 0 || at === max && speed > 0) settle();
+    else raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+$('rule').onpointerdown = e => {
+  if (grab || e.button) return;
+  cancelAnimationFrame(raf);
+  at = metric(); rule();   // in case it was still sliding there
+  $('rule').setPointerCapture(e.pointerId);
+  const box = $('rule').getBoundingClientRect();
+  grab = {id: e.pointerId, x: e.clientX, from: at, trail: [],
+    side: e.clientY < box.top + box.height / 2 ? 'met' : 'imp',
+    max: Math.max(s.kg ? 999999 : 99999, metric())};
+};
+$('rule').onpointermove = e => {
+  if (e.pointerId !== grab?.id) return;
+  if (!moving) {
+    if (Math.abs(e.clientX - grab.x) < 4) return;   // a tap changes nothing
+    grab.x = e.clientX; moving = true; pick = 0; fresh = true;
+    $('rule').classList.add('held');
+  }
+  grab.trail = [...grab.trail.filter(p => e.timeStamp - p.t < 80), {t: e.timeStamp, x: e.clientX}];
+  moveTo(grab.from - (e.clientX - grab.x) / PX, grab.side, grab.max);
+};
+$('rule').onpointerup = $('rule').onpointercancel = e => {
+  if (e.pointerId !== grab?.id) return;
+  const {trail, side, max} = grab, a = trail[0], b = trail.at(-1);
+  grab = null;
+  $('rule').classList.remove('held');
+  const speed = moving && e.type === 'pointerup' && b.t > a.t && e.timeStamp - b.t < 50 ? Math.max(-4, Math.min(4, (a.x - b.x) / (b.t - a.t))) / PX : 0;
+  if (Math.abs(speed) > .03 && !still.matches) coast(speed, side, max); else settle();
+};
+// Any other input stops a coasting ruler where it is
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { if (moving && !grab) settle(); }, true);
+
 /* ---- input ---- */
-$('mode').onchange = e => { setMode(e.target.value); draw(); };
+$('mode').onchange = e => { if (moving) settle(); setMode(e.target.value); draw(); };
 $('scale').onclick = () => { rescale(); draw(); };
 $('met').onclick = () => { edit('met'); draw(); };
 $('imp').onclick = e => {
