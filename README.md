@@ -11,7 +11,7 @@ Switch modes with the dropdown in the top right.
 - **mm / in**: inches can be typed as decimals or fractions, down to 1/64.
 - **g / lb.oz**: tap the top-left label to switch between grams and kilograms.
 
-You can also drag or flick the ruler. Grab the top half to snap to whole mm or grams, or the bottom half for 1/16 in or 0.1 oz.
+You can also drag or flick the ruler, which moves in steps of 1 mm or 1 g.
 
 Your mode and last values are saved on your device.
 

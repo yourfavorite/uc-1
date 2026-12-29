@@ -356,24 +356,20 @@ function slide(to) {
   raf = requestAnimationFrame(step);
 }
 
-/* Dragging the ruler. The numbers snap to its ticks: grab the top half for whole
-   mm or grams, the bottom half for 1/16 in or 0.1 oz. */
+/* Dragging the ruler: it clicks from tick to tick in whole mm or grams. */
 let grab = null;
-function moveTo(v, side, max) {
-  at = Math.min(max, Math.max(0, v));
-  const was = metText() + s.src + imperial();
-  s.src = side;
-  if (side === 'met') { const n = Math.round(at); s.m = s.kg ? trim(n / 1000, 3) : String(n); }
-  else if (mode === 'wt') Object.assign(s, split(at / MODES.wt.ratio));
-  else { const f = nearest(at / MODES.len.ratio, 16); s.i = String(f.w); s.n = f.n; s.d = f.d; }
-  if (metText() + s.src + imperial() === was) rule(); else draw();
+function moveTo(v, max) {
+  const n = Math.round(Math.min(max, Math.max(0, v)));
+  if (s.src === 'met' && n === at) return;
+  at = n; s.src = 'met'; s.m = s.kg ? trim(n / 1000, 3) : String(n);
+  draw();
 }
 function settle() { cancelAnimationFrame(raf); moving = false; draw(); }
-function coast(speed, side, max) {          // speed in mm or grams per ms
+function coast(speed, max) {          // speed in mm or grams per ms
   const from = at, t0 = performance.now(), T = 325;
   const step = now => {
     const t = Math.max(0, now - t0);
-    moveTo(from + speed * T * (1 - Math.exp(-t / T)), side, max);
+    moveTo(from + speed * T * (1 - Math.exp(-t / T)), max);
     if (t > T * 5 || at === 0 && speed < 0 || at === max && speed > 0) settle();
     else raf = requestAnimationFrame(step);
   };
@@ -384,10 +380,8 @@ $('rule').onpointerdown = e => {
   cancelAnimationFrame(raf);
   at = metric(); rule();   // in case it was still sliding there
   $('rule').setPointerCapture(e.pointerId);
-  const box = $('rule').getBoundingClientRect();
   grab = {id: e.pointerId, x: e.clientX, from: at, trail: [],
-    side: e.clientY < box.top + box.height / 2 ? 'met' : 'imp',
-    max: Math.max(s.kg ? 999999 : 99999, metric())};
+    max: Math.floor(Math.max(s.kg ? 999999 : 99999, at))};
 };
 $('rule').onpointermove = e => {
   if (e.pointerId !== grab?.id) return;
@@ -397,15 +391,15 @@ $('rule').onpointermove = e => {
     $('rule').classList.add('held');
   }
   grab.trail = [...grab.trail.filter(p => e.timeStamp - p.t < 80), {t: e.timeStamp, x: e.clientX}];
-  moveTo(grab.from - (e.clientX - grab.x) / PX, grab.side, grab.max);
+  moveTo(grab.from - (e.clientX - grab.x) / PX, grab.max);
 };
 $('rule').onpointerup = $('rule').onpointercancel = e => {
   if (e.pointerId !== grab?.id) return;
-  const {trail, side, max} = grab, a = trail[0], b = trail.at(-1);
+  const {trail, max} = grab, a = trail[0], b = trail.at(-1);
   grab = null;
   $('rule').classList.remove('held');
   const speed = moving && e.type === 'pointerup' && b.t > a.t && e.timeStamp - b.t < 50 ? Math.max(-4, Math.min(4, (a.x - b.x) / (b.t - a.t))) / PX : 0;
-  if (Math.abs(speed) > .03 && !still.matches) coast(speed, side, max); else settle();
+  if (Math.abs(speed) > .03 && !still.matches) coast(speed, max); else settle();
 };
 // Any other input stops a coasting ruler where it is
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { if (moving && !grab) settle(); }, true);
